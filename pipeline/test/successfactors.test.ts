@@ -5,7 +5,10 @@ import { normalizeJobs } from "../src/sources/normalize";
 import {
   MAX_PAGES,
   PAUSE_MS,
+  addDescriptions,
   fetchDenmarkRows,
+  needsDescription,
+  parseJobDescription,
   parseDate,
   parseSearchPage,
   searchUrl,
@@ -212,5 +215,54 @@ describe("successFactorsAdapter.normalize", () => {
     expect(job.location).toMatch(/, DK, \d{4}$/);
     expect(job.postedAt).toEqual(parseDate(row.date));
     expect(job.postedAt).not.toBeNull();
+  });
+});
+
+describe("job descriptions", () => {
+  const origin = "https://careers.novonordisk.com";
+  const now = new Date("2026-12-05T06:00:00Z");
+  const row = (path: string, date: string | null) => ({ title: "Developer", path, location: "Bagsværd, DK", date });
+
+  it("reads the description text from a real job page", () => {
+    const text = parseJobDescription(html("novonordisk-job.html"));
+    expect(text).toContain("Regional Medical Advisor");
+    expect(text).not.toContain("<");
+    expect(text.length).toBeGreaterThan(1000);
+  });
+
+  it.each([
+    ["5 Dec 2026", true],
+    ["4 Dec 2026", true],
+    ["3 Dec 2026", false],
+    [null, true],
+  ])("opens the job page for a row dated %s → %s", (date, expected) => {
+    expect(needsDescription(row("/job/x/1/", date), now)).toBe(expected);
+  });
+
+  it("opens only recent job pages, and keeps the description on the row", async () => {
+    const http = fakeHttp(robots(), "<span class=\"jobdescription\"><p>We use <b>React</b></p></span>");
+    const rows = await addDescriptions(origin, [row("/job/new/1/", "5 Dec 2026"), row("/job/old/2/", "1 Nov 2026")], http, now, 0);
+    expect(rows.map((r) => r.description)).toEqual(["We use React", undefined]);
+    expect(http.text.mock.calls.map(([url]) => url)).toEqual([`${origin}/robots.txt`, `${origin}/job/new/1/`]);
+  });
+
+  it("skips job pages that robots.txt forbids", async () => {
+    const http = fakeHttp("User-agent: *\nDisallow: /job/");
+    const rows = await addDescriptions(origin, [row("/job/new/1/", "5 Dec 2026")], http, now, 0);
+    expect(rows[0]?.description).toBeUndefined();
+    expect(http.text).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the job without a description when its page fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const http = fakeHttp(robots());
+    http.text.mockRejectedValueOnce(new Error("HTTP 500"));
+    const rows = await addDescriptions(origin, [row("/job/new/1/", "5 Dec 2026")], http, now, 0);
+    expect(rows).toEqual([row("/job/new/1/", "5 Dec 2026")]);
+  });
+
+  it("puts the description into the normalized job", () => {
+    const job = successFactorsAdapter.normalize({ ...row("/job/new/1461518333/", "5 Dec 2026"), description: "React" }, novo);
+    expect(job.description).toBe("React");
   });
 });

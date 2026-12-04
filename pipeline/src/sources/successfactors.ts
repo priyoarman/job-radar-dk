@@ -1,17 +1,22 @@
 import * as cheerio from "cheerio";
 import { z } from "zod";
+import { errorMessage } from "../lib/errors";
+import { htmlToText } from "../lib/html";
 import type { HttpClient } from "../lib/http";
-import { assertAllowedByRobots } from "../lib/robots";
+import { log } from "../lib/logger";
+import { assertAllowedByRobots, isPathAllowed, robotsTxtFor } from "../lib/robots";
 import { type SourceAdapter, normalizedJobSchema } from "./types";
 
 export const MAX_PAGES = 10;
 export const PAUSE_MS = 1_500;
+export const DESCRIPTION_MAX_AGE_DAYS = 2;
 
 const rowSchema = z.object({
   title: z.string(),
   path: z.string(),
   location: z.string().nullable(),
   date: z.string().nullable(),
+  description: z.string().optional(),
 });
 
 export type SuccessFactorsRow = z.infer<typeof rowSchema>;
@@ -92,11 +97,50 @@ export function parseDate(value: string | null): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+export function parseJobDescription(html: string): string {
+  const $ = cheerio.load(html);
+  const body = $(".jobdescription").first().html() ?? $('[itemprop="description"]').first().html() ?? "";
+  return htmlToText(body);
+}
+
+export function needsDescription(row: SuccessFactorsRow, now: Date): boolean {
+  const posted = parseDate(row.date);
+  if (!posted) return true;
+  return now.getTime() - posted.getTime() < DESCRIPTION_MAX_AGE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+export async function addDescriptions(
+  origin: string,
+  rows: readonly SuccessFactorsRow[],
+  http: HttpClient,
+  now: Date = new Date(),
+  pauseMs: number = PAUSE_MS,
+): Promise<SuccessFactorsRow[]> {
+  const robots = await robotsTxtFor(http, origin);
+  const result: SuccessFactorsRow[] = [];
+  for (const row of rows) {
+    const url = new URL(row.path, origin);
+    if (!needsDescription(row, now) || !isPathAllowed(robots, url.pathname)) {
+      result.push(row);
+      continue;
+    }
+    await sleep(pauseMs);
+    try {
+      result.push({ ...row, description: parseJobDescription(await http.text(url.toString())) });
+    } catch (error) {
+      log.warn("successfactors.description-failed", { url: url.toString(), error: errorMessage(error) });
+      result.push(row);
+    }
+  }
+  return result;
+}
+
 export const successFactorsAdapter: SourceAdapter<unknown> = {
   name: "SUCCESSFACTORS",
 
   async fetchJobs(company, http) {
-    return fetchDenmarkRows(siteOrigin(company.sourceKey), http);
+    const origin = siteOrigin(company.sourceKey);
+    return addDescriptions(origin, await fetchDenmarkRows(origin, http), http);
   },
 
   normalize(raw, company) {
@@ -108,7 +152,7 @@ export const successFactorsAdapter: SourceAdapter<unknown> = {
       company: company.name,
       location: row.location,
       remoteType: null,
-      description: "",
+      description: row.description ?? "",
       url: new URL(row.path, siteOrigin(company.sourceKey)).toString(),
       postedAt: parseDate(row.date),
     });
