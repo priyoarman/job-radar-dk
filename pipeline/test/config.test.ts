@@ -11,7 +11,7 @@ describe("loadConfig", () => {
       DRY_RUN: false,
       EMAIL_FROM: "Job Radar <onboarding@resend.dev>",
       USER_AGENT: "JobRadarDK/1.0 (personal job alert bot)",
-      MIN_FETCH_INTERVAL_HOURS: 2.5,
+      MIN_FETCH_INTERVAL_HOURS: 20,
       APP_BASE_URL: "http://localhost:3000",
       APIFY_MAX_CHARGE_USD: 0.25,
     });
@@ -29,7 +29,7 @@ describe("loadConfig", () => {
 
   it("treats empty strings as missing, like unset GitHub secrets", () => {
     expect(() => loadConfig({ ...sending, DATABASE_URL: "" })).toThrow(/DATABASE_URL/);
-    expect(loadConfig({ ...sending, MIN_FETCH_INTERVAL_HOURS: "" }).MIN_FETCH_INTERVAL_HOURS).toBe(2.5);
+    expect(loadConfig({ ...sending, MIN_FETCH_INTERVAL_HOURS: "" }).MIN_FETCH_INTERVAL_HOURS).toBe(20);
     expect(loadConfig({ ...sending, HEALTHCHECK_URL: "" }).HEALTHCHECK_URL).toBeUndefined();
   });
 

@@ -117,7 +117,7 @@ describe("verifyCandidate", () => {
     const client = http({ "https://lever.example": "", "https://api.lever.co/v0/postings/veo": fixture("lever/veo.json") });
     const result = await verifyCandidate(candidate({ name: "Veo", claimed: ["GREENHOUSE"], claimedUrl: "boards.greenhouse.io/veo" }), client);
     expect(result).toMatchObject({ status: "confirmed", source: "LEVER", sourceKey: "veo", claimCorrect: false });
-    expect(result.counts?.matches).toBe(5);
+    expect(result.counts?.matches).toBe(2);
   });
 
   it("reports an existing board with 0 jobs when nothing better is found", async () => {

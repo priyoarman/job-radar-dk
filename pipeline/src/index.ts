@@ -19,7 +19,7 @@ async function main(): Promise<void> {
       config.DRY_RUN || !config.RESEND_API_KEY || !config.EMAIL_TO
         ? null
         : createResendSender({ apiKey: config.RESEND_API_KEY, from: config.EMAIL_FROM, to: config.EMAIL_TO });
-    const record = createRecordNotification(prisma, () => new Date());
+    const record = createRecordNotification(prisma);
     const runActor = config.APIFY_TOKEN
       ? createApifyRunner({ token: config.APIFY_TOKEN, maxChargeUsd: config.APIFY_MAX_CHARGE_USD, timeoutSecs: 240 })
       : null;

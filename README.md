@@ -2,17 +2,20 @@
 
 [![CI](https://github.com/priyoarman/job-radar-dk/actions/workflows/ci.yml/badge.svg)](https://github.com/priyoarman/job-radar-dk/actions/workflows/ci.yml)
 
-A personal job alert system. Every 3 hours it reads the public job feeds of Danish tech companies, saves new jobs to Postgres, filters them by title, and emails a short summary of new matches. It never applies to anything: every application is reviewed and sent by hand.
+A personal job alert system. Once a day it reads the public job feeds of Danish tech companies and a few job sites, saves new jobs to Postgres, and keeps the ones that mention React or TypeScript. At 08:00 Copenhagen time it emails the matches posted in the last 24 hours, grouped by site (or a short "0 new jobs" email on empty days). It never applies to anything: every application is reviewed and sent by hand.
 
 **Status:** Phase 1 is live (Teamtailor feeds, dedupe, title filter, email alerts). LLM scoring and a dashboard are planned; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## How it works
 
 ```
-GitHub Actions (every 3 h)
-  → fetch each company's feed (one at a time, polite User-Agent, skip if fetched < 2.5 h ago)
-  → normalize to one Job shape → title filter → save new jobs (dedupe on company + external id)
-  → email one summary of new matches (never the same job twice) + warnings for broken sources
+cron-job.org (daily 07:00 Copenhagen) → GitHub Actions; GitHub's own cron at 09:00 UTC is the backup
+  → fetch each company's feed (one at a time, polite User-Agent, skip if fetched < 20 h ago)
+  → normalize to one Job shape → keyword filter (React / TypeScript in title or description, in Denmark)
+  → save new jobs (dedupe on company + external id)
+  → first run between 07:00 and 12:00 Copenhagen time: one email with the matches posted in the last 24 h,
+    grouped by site (held by Resend until 08:00 sharp; never the same job twice; exactly one email a day,
+    "0 new jobs" on empty days) + warnings for broken sources
   → record the run and one fetch log per company
 ```
 
@@ -44,7 +47,7 @@ To watch another company, add it to [config/companies.json](config/companies.jso
 
 ## Run it on GitHub Actions
 
-[.github/workflows/pipeline.yml](.github/workflows/pipeline.yml) runs the pipeline every 3 hours and has a manual **Run workflow** button. In **Settings → Secrets and variables → Actions**, add:
+[.github/workflows/pipeline.yml](.github/workflows/pipeline.yml) runs the pipeline once a day (09:00 UTC backup; the main trigger is cron-job.org at 07:00 Copenhagen time), retries while the Neon database wakes up, and has a manual **Run workflow** button. In **Settings → Secrets and variables → Actions**, add:
 
 | Secrets | Variables |
 |---|---|

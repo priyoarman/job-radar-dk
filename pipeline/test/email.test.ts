@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createResendSender } from "../src/email/send";
-import { type EmailJob, type SourceWarning, escapeHtml, postedLine, renderJobsEmail, subjectFor } from "../src/email/templates";
+import { type EmailJob, type SourceWarning, escapeHtml, groupBySite, postedLine, renderJobsEmail, subjectFor } from "../src/email/templates";
 
 const job = (title: string, company = "Lunar", location: string | null = "København, Denmark"): EmailJob => ({
   title,
@@ -88,12 +88,33 @@ describe("renderJobsEmail with posting times", () => {
 });
 
 describe("renderJobsEmail with job-site jobs", () => {
-  it("shows the real employer and where the job was found", () => {
+  it("shows the real employer under the site the job was found on", () => {
     const linkedin = { ...job("Fullstack Engineer", "LinkedIn"), employer: "Lunar" };
     const message = renderJobsEmail([linkedin]);
-    expect(message.text).toContain("Lunar · København, Denmark · via LinkedIn");
-    expect(message.html).toContain("Lunar · København, Denmark · via LinkedIn");
+    expect(message.text).toContain("LinkedIn (1)\n- Fullstack Engineer\n  Lunar · København, Denmark");
+    expect(message.html).toContain(">LinkedIn (1)</h3>");
     expect(message.subject).toBe("Job Radar: 1 new job (Lunar)");
+  });
+
+  it("groups jobs by site, sites A–Z and company career pages last", () => {
+    const jobs = [
+      job("Career page job", "Lunar"),
+      { ...job("Hub job", "The Hub"), employer: "Pleo" },
+      { ...job("Jobindex job", "Jobindex"), employer: "Netcompany" },
+      { ...job("Second Hub job", "The Hub"), employer: "Veo" },
+    ];
+    expect(groupBySite(jobs).map((g) => [g.site, g.jobs.length])).toEqual([
+      ["Jobindex", 1],
+      ["The Hub", 2],
+      ["Company career pages", 1],
+    ]);
+  });
+
+  it("builds a 0-jobs email on an empty day", () => {
+    const { subject, text, html } = renderJobsEmail([]);
+    expect(subject).toBe("Job Radar: 0 new jobs today");
+    expect(text.startsWith("No new jobs in the last 24 hours")).toBe(true);
+    expect(html).not.toContain("<h3");
   });
 });
 
@@ -143,6 +164,12 @@ describe("createResendSender", () => {
     const send = vi.fn().mockResolvedValue({ data: { id: "email_123" }, error: null, headers: null });
     await createResendSender(config, { emails: { send } } as never)(message, { idempotencyKey: "run-1" });
     expect(send).toHaveBeenCalledWith(expect.anything(), { idempotencyKey: "run-1" });
+  });
+
+  it("asks Resend to hold the email until the scheduled time", async () => {
+    const send = vi.fn().mockResolvedValue({ data: { id: "email_123" }, error: null, headers: null });
+    await createResendSender(config, { emails: { send } } as never)(message, { scheduledAt: new Date("2026-11-16T07:00:00Z") });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ scheduledAt: "2026-11-16T07:00:00.000Z" }), undefined);
   });
 
   it("throws when Resend returns an error instead of throwing one itself", async () => {

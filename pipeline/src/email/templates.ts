@@ -10,9 +10,9 @@ export type EmailJob = {
   company: { name: string };
 };
 
-const TIME_ZONE = "Europe/Copenhagen";
+export const TIME_ZONE = "Europe/Copenhagen";
 
-function isDateOnly(date: Date): boolean {
+export function isDateOnly(date: Date): boolean {
   if (date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0) return true;
   const local = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return local.format(date) === "00:00";
@@ -62,11 +62,21 @@ function employerOf(job: EmailJob): string {
   return job.employer || job.company.name;
 }
 
-function sourceNote(job: EmailJob): string {
-  return job.employer && job.employer !== job.company.name ? ` · via ${job.company.name}` : "";
+export const CAREER_PAGES = "Company career pages";
+
+export function groupBySite(jobs: readonly EmailJob[]): Array<{ site: string; jobs: EmailJob[] }> {
+  const groups = new Map<string, EmailJob[]>();
+  for (const job of jobs) {
+    const site = job.employer ? job.company.name : CAREER_PAGES;
+    groups.set(site, [...(groups.get(site) ?? []), job]);
+  }
+  return [...groups.entries()]
+    .map(([site, list]) => ({ site, jobs: list }))
+    .sort((a, b) => Number(a.site === CAREER_PAGES) - Number(b.site === CAREER_PAGES) || a.site.localeCompare(b.site));
 }
 
 export function subjectFor(jobs: readonly EmailJob[]): string {
+  if (jobs.length === 0) return "Job Radar: 0 new jobs today";
   const count = `${jobs.length} new ${jobs.length === 1 ? "job" : "jobs"}`;
   const companies = [...new Set(jobs.map(employerOf))];
   const shown = companies.slice(0, 2).join(", ");
@@ -80,7 +90,7 @@ function jobHtml(job: EmailJob): string {
   return [
     '<li style="margin:0 0 16px">',
     `<a href="${escapeHtml(job.url)}" style="font-size:16px;font-weight:600;color:#1a56db">${escapeHtml(job.title)}</a>`,
-    `<div style="color:#555">${escapeHtml(employerOf(job))}${location}${escapeHtml(sourceNote(job))}</div>`,
+    `<div style="color:#555">${escapeHtml(employerOf(job))}${location}</div>`,
     posted ? `<div style="color:#555;font-size:13px">${escapeHtml(posted)}</div>` : "",
     "</li>",
   ].join("");
@@ -89,7 +99,7 @@ function jobHtml(job: EmailJob): string {
 function jobText(job: EmailJob): string {
   const location = job.location ? ` · ${job.location}` : "";
   const posted = postedLine(job);
-  return `- ${job.title}\n  ${employerOf(job)}${location}${sourceNote(job)}${posted ? `\n  ${posted}` : ""}\n  ${job.url}`;
+  return `- ${job.title}\n  ${employerOf(job)}${location}${posted ? `\n  ${posted}` : ""}\n  ${job.url}`;
 }
 
 export type SourceWarning = {
@@ -138,8 +148,17 @@ export function renderJobsEmail(jobs: readonly EmailJob[], warnings: readonly So
   const heading =
     jobs.length > 0
       ? `${jobs.length} new ${jobs.length === 1 ? "job" : "jobs"} for you`
-      : "No new jobs this time, but some sources need attention";
-  const list = jobs.length > 0 ? `<ul style="list-style:none;padding:0">${jobs.map(jobHtml).join("")}</ul>` : "";
+      : warnings.length > 0
+        ? "No new jobs this time, but some sources need attention"
+        : "No new jobs in the last 24 hours";
+  const groups = groupBySite(jobs);
+  const list = groups
+    .map(
+      (g) =>
+        `<h3 style="font-size:15px;margin:24px 0 8px">${escapeHtml(g.site)} (${g.jobs.length})</h3>` +
+        `<ul style="list-style:none;padding:0">${g.jobs.map(jobHtml).join("")}</ul>`,
+    )
+    .join("");
   const html = [
     '<div style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;max-width:600px;color:#111">',
     `<h2 style="font-size:18px">${heading}</h2>`,
@@ -148,7 +167,8 @@ export function renderJobsEmail(jobs: readonly EmailJob[], warnings: readonly So
     '<p style="color:#888;font-size:12px">Sent by Job Radar DK. You review and apply to every job yourself.</p>',
     "</div>",
   ].join("");
-  const text = [heading, "", ...jobs.map(jobText), ...warningsText(warnings), "", "Sent by Job Radar DK."].join("\n");
-  const subject = jobs.length > 0 ? subjectFor(jobs) : warningsSubject(warnings);
+  const listText = groups.flatMap((g) => ["", `${g.site} (${g.jobs.length})`, ...g.jobs.map(jobText)]);
+  const text = [heading, ...listText, ...warningsText(warnings), "", "Sent by Job Radar DK."].join("\n");
+  const subject = jobs.length === 0 && warnings.length > 0 ? warningsSubject(warnings) : subjectFor(jobs);
   return { subject, html, text };
 }

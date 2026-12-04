@@ -2,7 +2,7 @@ name: Pipeline
 
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    - cron: "0 9 * * *"
   workflow_dispatch:
     inputs:
       source:
@@ -48,7 +48,14 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm db:deploy
+      - name: Wake the database and apply migrations
+        run: |
+          for attempt in 1 2 3 4 5; do
+            pnpm db:deploy && exit 0
+            echo "Database not reachable yet (attempt $attempt of 5), waiting 20 s"
+            sleep 20
+          done
+          exit 1
 
       - run: pnpm db:sync
         continue-on-error: true
