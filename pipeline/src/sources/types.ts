@@ -28,6 +28,12 @@ export function isSearchSource(source: SourceType): boolean {
   return SEARCH_SOURCES.includes(source);
 }
 
+export const RECENT_ONLY_SOURCES: readonly SourceType[] = ["WORKDAY"];
+
+export function listsRecentJobsOnly(source: SourceType): boolean {
+  return RECENT_ONLY_SOURCES.includes(source);
+}
+
 export interface SourceAdapter<Raw> {
   readonly name: SourceType;
   fetchJobs(company: AdapterCompany, http: HttpClient, deps?: FetchDeps): Promise<Raw[]>;

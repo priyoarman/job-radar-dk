@@ -83,4 +83,9 @@ describe("fetchStatusFor", () => {
   ])("$expected when $why", ({ open, incoming, expected }) => {
     expect(fetchStatusFor(open, incoming)).toBe(expected);
   });
+
+  it("treats 0 jobs as normal for a source that only lists recent jobs, like Workday", () => {
+    expect(fetchStatusFor(19, 0, true)).toBe("EMPTY");
+    expect(fetchStatusFor(19, 3, true)).toBe("OK");
+  });
 });

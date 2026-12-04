@@ -1,6 +1,6 @@
 import type { Company, Prisma, PrismaClient } from "@jobradar/db";
 import { log } from "../lib/logger";
-import { type NormalizedJob, isSearchSource } from "../sources/types";
+import { type NormalizedJob, isSearchSource, listsRecentJobsOnly } from "../sources/types";
 import { type JobDiff, diffJobs } from "./diffJobs";
 import { filterJob, filterSearchJob } from "./filter";
 
@@ -42,9 +42,9 @@ export function buildJobRows(
   });
 }
 
-export function fetchStatusFor(openJobs: number, incomingJobs: number): SaveFetchStatus {
+export function fetchStatusFor(openJobs: number, incomingJobs: number, recentOnly = false): SaveFetchStatus {
   if (incomingJobs > 0) return "OK";
-  return openJobs > 0 ? "SUSPICIOUS_EMPTY" : "EMPTY";
+  return openJobs > 0 && !recentOnly ? "SUSPICIOUS_EMPTY" : "EMPTY";
 }
 
 export async function saveJobs(
@@ -59,10 +59,11 @@ export async function saveJobs(
   });
   const diff = diffJobs(existing, incoming);
   const openJobs = existing.filter((job) => job.closedAt === null).length;
-  const fetchStatus = fetchStatusFor(openJobs, incoming.length);
   const searchSource = isSearchSource(company.source);
+  const recentOnly = listsRecentJobsOnly(company.source);
+  const fetchStatus = fetchStatusFor(openJobs, incoming.length, recentOnly);
   const isBaseline = !searchSource && company.baselineDoneAt === null;
-  const goneIds = searchSource || fetchStatus === "SUSPICIOUS_EMPTY" ? [] : diff.goneIds;
+  const goneIds = searchSource || recentOnly || fetchStatus === "SUSPICIOUS_EMPTY" ? [] : diff.goneIds;
 
   const seen = new Set(diff.seenIds);
   const reopened = existing.filter((job) => job.closedAt !== null && seen.has(job.externalId)).length;
