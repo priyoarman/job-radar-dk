@@ -42,6 +42,7 @@ pnpm pipeline:run            # one full run (keep DRY_RUN=true to print instead 
 | `pnpm db:deploy` | Apply pending migrations |
 | `pnpm db:studio` | Browse the database |
 | `pnpm email:test` | Send one test email to `EMAIL_TO` |
+| `pnpm web:dev` | The dashboard at http://localhost:3000 (needs `DASHBOARD_PASSWORD` in `.env`) |
 
 To watch another company, add it to [config/companies.json](config/companies.json) (only `TEAMTAILOR` sources are supported for now) and run `pnpm db:sync`. To stop watching one, set `"active": false`.
 
@@ -55,11 +56,18 @@ To watch another company, add it to [config/companies.json](config/companies.jso
 
 Optional variables: `EMAIL_FROM`, `MIN_FETCH_INTERVAL_HOURS`. All variables are described in [.env.example](.env.example) and validated at startup.
 
+## Dashboard
+
+A small password-protected page ([web/](web/), Next.js) shows the same list as the daily email. It reads the emails already saved in the database, so it changes at 08:00 together with the email. You can also open any of the last 30 days. It only reads data: nothing on the page changes the database.
+
+To put it on Vercel: import the repo, set **Root Directory** to `web`, and add the environment variables `DATABASE_URL` and `DASHBOARD_PASSWORD`. The browser asks for the password once (any user name works). The page runs in Frankfurt (`fra1`), next to the Neon database.
+
 ## Project layout
 
 | Folder | Contents |
 |---|---|
 | `db/` | Prisma schema, migrations, shared client, company sync script |
 | `pipeline/` | The scheduled job: sources, steps, email, tests with saved feed fixtures |
+| `web/` | The dashboard (Next.js), read-only |
 | `config/` | The list of companies to watch |
 | `docs/` | Plan and roadmap |
