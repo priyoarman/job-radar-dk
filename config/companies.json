@@ -254,8 +254,8 @@
     "careersUrl": "https://careers.vestas.com",
     "city": "Aarhus",
     "tags": ["energy", "enterprise"],
-    "active": true,
-    "notes": "Verified 2026-11-15: SuccessFactors classic search, 65 Danish jobs (10 per page)."
+    "active": false,
+    "notes": "Verified 2026-11-15: SuccessFactors classic search, 65 Danish jobs (10 per page). Paused 2026-12-05: since 2026-11-29 the site uses SAP's newer career page, which loads jobs with JavaScript, so the classic adapter finds no rows."
   },
   {
     "slug": "dsv",
@@ -705,7 +705,7 @@
     "sourceKey": "https://jobbank.dk/job/?key=react+typescript&antikey=&virk=&oprettet=",
     "careersUrl": "https://jobbank.dk/job/?key=react+typescript&antikey=&virk=&oprettet=",
     "tags": ["job-site"],
-    "active": true,
-    "notes": "Akademikernes Jobbank search for react typescript. Read once a day from the RSS feed the search page links to (/job/rss/), limited to jobs created in the last 7 days (oprettet=) because the feed stops at 100 jobs and is not sorted by date. No title filter; abroad-only jobs are dropped."
+    "active": false,
+    "notes": "Paused 2026-12-05: the RSS feed answers the bot with HTTP 500 from GitHub and from home, and never succeeded from GitHub since it was added. Akademikernes Jobbank search for react typescript. Read once a day from the RSS feed the search page links to (/job/rss/), limited to jobs created in the last 7 days (oprettet=) because the feed stops at 100 jobs and is not sorted by date. No title filter; abroad-only jobs are dropped."
   }
 ]
